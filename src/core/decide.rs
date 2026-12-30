@@ -5,6 +5,7 @@ use serde::Serialize;
 #[derive(Debug, Clone, Serialize)]
 pub struct Facts {
     pub proofs: BTreeMap<String, Proof>,
+    pub missing_checks: Vec<String>,
     pub check: Run,
     pub e2e: Option<Run>,
     pub seconds: u64,
@@ -48,6 +49,7 @@ pub fn decide(facts: &Facts) -> Decision {
 
 fn refusals(facts: &Facts) -> Vec<String> {
     let mut reasons: Vec<_> = facts.proofs.iter().filter_map(|(name, proof)| unproven(name, proof)).collect();
+    reasons.extend(facts.missing_checks.iter().map(|name| format!("`{name}` is not in a check file")));
     reasons.extend(facts.cause_problem.clone());
     if !facts.check.passed {
         reasons.push("`check` fails on the new code".to_owned());
@@ -86,6 +88,7 @@ mod tests {
         let run = |passed| Run { passed, seconds: 1 };
         Facts {
             proofs: BTreeMap::from([("adds".to_owned(), Proof { old, new })]),
+            missing_checks: vec![],
             check: run(check),
             e2e: e2e.map(run),
             seconds,

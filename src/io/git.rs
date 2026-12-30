@@ -41,6 +41,12 @@ impl Repo {
         Ok(self.git(&args)?.lines().map(str::to_owned).collect())
     }
 
+    pub fn mentions(&self, commit: &str, text: &str, paths: &[&str]) -> bool {
+        let mut args = vec!["grep", "--quiet", "--fixed-strings", "-e", text, commit, "--"];
+        args.extend(paths);
+        !paths.is_empty() && self.git(&args).is_ok()
+    }
+
     pub fn loses_lines(&self, old: &str, new: &str, file: &str) -> Result<bool> {
         let stat = self.git(&["diff", "--no-renames", "--numstat", old, new, "--", &format!(":(literal){file}")])?;
         Ok(stat.split('\t').nth(1) != Some("0"))
