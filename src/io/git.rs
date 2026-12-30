@@ -27,7 +27,7 @@ impl Repo {
     }
 
     pub fn file(&self, commit: &str, path: &str) -> Result<String> {
-        self.git(&["show", &format!("{commit}:{path}")])
+        self.git(&["cat-file", "blob", &format!("{commit}:{path}")])
     }
 
     /// Changed files that match `paths`, keeping only the kinds of change in `filter`.
@@ -39,6 +39,10 @@ impl Repo {
         let mut args = vec!["-c", "core.quotePath=false", "diff", "--no-renames", "--name-only", &filter, old, new, "--"];
         args.extend(paths);
         Ok(self.git(&args)?.lines().map(str::to_owned).collect())
+    }
+
+    pub fn diff(&self, old: &str, new: &str) -> Result<String> {
+        self.git(&["diff", "--no-ext-diff", old, new])
     }
 
     pub fn mentions(&self, commit: &str, text: &str, paths: &[&str]) -> bool {

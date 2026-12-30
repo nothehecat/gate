@@ -12,7 +12,7 @@ use crate::core::record::{self, Cause, Record, Work};
 use crate::io::git::Repo;
 use crate::io::shell;
 
-const RUNS: usize = 3;
+pub(crate) const RUNS: usize = 3;
 const NO_SUCH_CHECK: &str = "no_check_has_this_name";
 const RULE_FILES: [&str; 2] = ["factory.toml", ".github"];
 
@@ -58,7 +58,7 @@ fn gather(repo: &Repo, config: &Config, record: &Record, (old, new): (&str, &str
     let mut missing_checks = vec![];
     if let Some(checks) = record.work.checks() {
         ensure!(
-            !shell::run(after.path(), &config.one_check, Some(NO_SUCH_CHECK), deadline)?.passed,
+            !shell::run(after.path(), &config.one_check, Some(("CHECK", NO_SUCH_CHECK)), deadline)?.passed,
             "`one_check` passes for a check that does not exist, so it cannot prove anything"
         );
         let before = repo.copy_at(old, &tmp.path().join("old"))?;
@@ -70,7 +70,7 @@ fn gather(repo: &Repo, config: &Config, record: &Record, (old, new): (&str, &str
                 continue;
             }
             let runs = |copy: &Repo| -> Result<Vec<bool>> {
-                (0..RUNS).map(|_| Ok(shell::run(copy.path(), &config.one_check, Some(name), deadline)?.passed)).collect()
+                (0..RUNS).map(|_| Ok(shell::run(copy.path(), &config.one_check, Some(("CHECK", name)), deadline)?.passed)).collect()
             };
             proofs.insert(name.clone(), Proof { old: runs(&before)?, new: runs(&after)? });
         }
@@ -97,7 +97,7 @@ fn gather(repo: &Repo, config: &Config, record: &Record, (old, new): (&str, &str
     })
 }
 
-fn set_up(copy: &Repo, config: &Config, deadline: Instant) -> Result<()> {
+pub(crate) fn set_up(copy: &Repo, config: &Config, deadline: Instant) -> Result<()> {
     if let Some(setup) = &config.setup {
         ensure!(shell::run(copy.path(), setup, None, deadline)?.passed, "`setup` failed: {setup}");
     }
