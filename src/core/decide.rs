@@ -43,7 +43,8 @@ pub fn decide(facts: &Facts) -> Decision {
     }
     let looks = facts.looks.iter().map(|file| format!("{file} changes how the product looks or reads"));
     let loosened = facts.loosened.iter().map(|file| format!("{file} may loosen a rule"));
-    let reasons: Vec<_> = loosened.chain(looks).collect();
+    let refactor = facts.proofs.is_empty().then(|| "a refactor has no new check, so nothing proves that it keeps the behaviour".to_owned());
+    let reasons: Vec<_> = refactor.into_iter().chain(loosened).chain(looks).collect();
     if reasons.is_empty() { Decision::Merge } else { Decision::Owner { reasons } }
 }
 
