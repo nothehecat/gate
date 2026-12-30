@@ -147,7 +147,7 @@ fn refuses_a_refactor_that_breaks_an_old_check() {
 fn builds_each_copy_in_its_own_folder() {
     let project = Project::new(CONFIG);
     project.commit(&[("checks/own.sh", "mkdir -p target && test \"$CARGO_TARGET_DIR\" -ef target && test \"$CARGO_BUILD_BUILD_DIR\" -ef target\n")]);
-    assert_judged(&project, "kind = \"refactor\"", "merge", "");
+    assert_judged(&project, "kind = \"refactor\"", "owner", "nothing proves");
 }
 
 #[test]
@@ -222,4 +222,10 @@ fn refuses_an_argument_it_does_not_know() {
     fs::write(&reviews, "[]").unwrap();
     let out = project.command("kind = \"refactor\"").arg(&reviews).arg("extra").output().unwrap();
     assert!(!out.status.success() && out.stdout.is_empty());
+}
+
+#[test]
+fn asks_the_owner_about_new_behaviour_that_is_called_a_refactor() {
+    let project = Project::new(CONFIG);
+    assert_judged(project.commit(&[FIXED]), "kind = \"refactor\"", "owner", "nothing proves that it keeps the behaviour");
 }

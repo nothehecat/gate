@@ -13,7 +13,7 @@ It prints the evidence record as JSON on stdout. `refuse` exits 1; `merge` and `
 | Decision | When |
 |---|---|
 | `refuse` | A named check is not in `check_files`; a new check does not fail 3 times on the old code and pass 3 times on the new code; `check` or `e2e` fails or is too slow; the work record is wrong; the cause names a line or commit that does not exist |
-| `owner` | The proof holds, but a look or wording file changed, a check file lost lines, or a rule file changed |
+| `owner` | The proof holds, but the change is a refactor, a look or wording file changed, a check file lost lines, or a rule file changed |
 | `merge` | The proof holds and nothing needs a person |
 
 ## `factory.toml`
@@ -79,7 +79,7 @@ prevented_by      = "every row is exported"
 
 ## Limits
 
-- shortcut: a PR can call new behaviour a `refactor` and skip the proof; the breaker (RFC step 5) must cover this before auto-merge.
+- shortcut: every refactor needs the owner, because no check can show that behaviour stayed the same; let the breaker's result replace that once GitHub can trust it.
 - shortcut: a new check that fails on the old code only because it cannot compile there counts as a proof; tell the two apart when it first misleads.
 - shortcut: the PR's own code runs as the same user as the gate, so it could tamper with the evidence; separate the two before auto-merge.
 - shortcut: the breaker runs on Jack's Mac, before a PR, because `agy` uses Jack's login; GitHub does not know whether it ran. Close this before auto-merge.
