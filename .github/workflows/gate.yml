@@ -5,6 +5,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   gate:
@@ -34,6 +35,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version-file: change/.nvmrc
+      - name: Read the reviews
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --paginate "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/reviews" > /tmp/reviews.json
       - name: Judge
         env:
           BODY: ${{ github.event.pull_request.body }}
@@ -42,4 +47,4 @@ jobs:
         run: |
           printf '%s' "$BODY" > /tmp/body.md
           set -o pipefail
-          /tmp/gate-target/release/gate change "$BASE" "$HEAD" /tmp/body.md | tee /tmp/evidence.json
+          /tmp/gate-target/release/gate change "$BASE" "$HEAD" /tmp/body.md /tmp/reviews.json | tee /tmp/evidence.json

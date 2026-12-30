@@ -4,6 +4,7 @@ pub mod core {
     pub mod config;
     pub mod decide;
     pub mod record;
+    pub mod review;
 }
 pub mod io {
     pub mod git;

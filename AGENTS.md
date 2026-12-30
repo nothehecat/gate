@@ -8,7 +8,7 @@ Decides whether a pull request has proof. It runs the checks itself and ignores 
 cargo run --release -- <repo> <base> <head> <file with the PR description>
 ```
 
-It prints the evidence record as JSON on stdout. `refuse` exits 1; `merge` and `owner` exit 0. An error in the setup also exits 1, with no evidence.
+It prints the evidence record as JSON on stdout. `refuse` exits 1; `merge` and `owner` exit 0. With a fifth argument, the JSON list of the PR's reviews from GitHub, `owner` exits 1 until the owner's last review approves that exact commit. An error in the setup also exits 1, with no evidence.
 
 | Decision | When |
 |---|---|
