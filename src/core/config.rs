@@ -18,6 +18,16 @@ pub struct Config {
     #[serde(default)]
     pub look_files: BTreeSet<String>,
     pub budget_seconds: Budget,
+    pub breaker: Option<Breaker>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Breaker {
+    /// The one file the breaker may write.
+    pub file: String,
+    /// Compiles the checks without running them, so a test that does not compile is not a finding.
+    pub builds: String,
 }
 
 #[derive(Debug, Deserialize)]

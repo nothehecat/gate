@@ -41,6 +41,10 @@ impl Repo {
         Ok(self.git(&args)?.lines().map(str::to_owned).collect())
     }
 
+    pub fn diff(&self, old: &str, new: &str) -> Result<String> {
+        self.git(&["diff", "--no-ext-diff", old, new])
+    }
+
     pub fn mentions(&self, commit: &str, text: &str, paths: &[&str]) -> bool {
         let mut args = vec!["grep", "--quiet", "--fixed-strings", "-e", text, commit, "--"];
         args.extend(paths);

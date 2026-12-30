@@ -1,3 +1,4 @@
+pub mod breaker;
 pub mod clock;
 pub mod core {
     pub mod config;

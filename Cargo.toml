@@ -5,6 +5,7 @@ name = "gate"
 version = "0.1.0"
 edition = "2024"
 publish = false
+default-run = "gate"
 
 [dependencies]
 anyhow = "1"
