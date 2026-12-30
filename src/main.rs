@@ -9,11 +9,13 @@ use gate::gate::judge;
 
 fn main() -> anyhow::Result<ExitCode> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    let [repo, base, head, body_file, reviews_file @ ..] = args.as_slice() else {
+    let ([repo, base, head, body_file], reviews_file) = (match args.as_slice() {
+        [required @ .., reviews] if required.len() == 4 => (required, Some(reviews)),
+        required => (required, None),
+    }) else {
         bail!("usage: gate <repo> <base> <head> <file with the PR description> [<file with the PR's reviews>]");
     };
     let reviews: Option<Vec<Review>> = reviews_file
-        .first()
         .map(|file| {
             let text = std::fs::read_to_string(file).with_context(|| format!("cannot read {file}"))?;
             serde_json::from_str(&text).with_context(|| format!("{file} is not a list of reviews"))

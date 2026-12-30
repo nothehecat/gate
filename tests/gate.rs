@@ -214,3 +214,12 @@ fn an_approval_cannot_save_a_change_that_fails() {
     fs::write(&file, review.to_string()).unwrap();
     assert!(!project.command("kind = \"refactor\"").arg(&file).output().unwrap().status.success());
 }
+
+#[test]
+fn refuses_an_argument_it_does_not_know() {
+    let project = Project::new(CONFIG);
+    let reviews = project.path().join(".git/reviews.json");
+    fs::write(&reviews, "[]").unwrap();
+    let out = project.command("kind = \"refactor\"").arg(&reviews).arg("extra").output().unwrap();
+    assert!(!out.status.success() && out.stdout.is_empty());
+}
