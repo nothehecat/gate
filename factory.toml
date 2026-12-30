@@ -1,0 +1,12 @@
+check       = "cargo clippy --locked --all-targets -- -D warnings && cargo test --locked"
+one_check   = 'out=$(cargo test --locked "$CHECK" -- --exact 2>&1); code=$?; echo "$out"; [ $code = 0 ] && echo "$out" | grep -q "^test result: ok. [1-9]"'
+check_files = ["tests"]
+rule_files  = ["Cargo.toml", "clippy.toml", "rust-toolchain.toml", "src"]
+
+[budget_seconds]
+check = 120
+gate  = 300
+
+[breaker]
+file   = "tests/breaks.rs"
+builds = "cargo test --locked --no-run"

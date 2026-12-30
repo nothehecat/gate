@@ -55,9 +55,15 @@ impl Project {
     }
 
     fn output(&self, record: &str) -> Output {
+        self.command(record).output().unwrap()
+    }
+
+    fn command(&self, record: &str) -> Command {
         let body = self.path().join(".git/body.md");
         fs::write(&body, format!("Text\n```toml\nissue = \"ACC-1\"\nsource = \"user\"\n{record}\n```\n")).unwrap();
-        Command::new(env!("CARGO_BIN_EXE_gate")).arg(self.path()).args(["main", "pr"]).arg(&body).output().unwrap()
+        let mut gate = Command::new(env!("CARGO_BIN_EXE_gate"));
+        gate.arg(self.path()).args(["main", "pr"]).arg(&body);
+        gate
     }
 
     fn judge(&self, record: &str) -> (bool, Value) {
@@ -169,4 +175,51 @@ fn uses_the_rules_on_main_not_the_ones_in_the_pr() {
     let easy = CONFIG.replace("one_check = \"sh checks/$CHECK.sh\"", "one_check = \"false\"");
     project.commit(&[ADDS, ("factory.toml", &easy)]);
     assert_judged(&project, &fix("adds"), "refuse", "does not pass on the new code");
+}
+
+#[test]
+fn waits_until_the_owner_approves_this_exact_change() {
+    let project = Project::new(CONFIG);
+    project.commit(&[("popup.html", "<p>Sum</p>\n")]);
+    let head = Command::new("git").arg("-C").arg(project.path()).args(["rev-parse", "pr"]).output().unwrap();
+    let head = String::from_utf8(head.stdout).unwrap();
+    let review = |who: &str, state: &str, commit: &str| {
+        serde_json::json!({ "author_association": who, "state": state, "commit_id": commit.trim(), "user": { "login": "x" } })
+    };
+    let approved = review("OWNER", "APPROVED", &head);
+    for (reviews, passes) in [
+        (vec![], false),
+        (vec![approved.clone()], true),
+        (vec![approved.clone(), review("OWNER", "COMMENTED", &head)], true),
+        (vec![approved.clone(), review("OWNER", "CHANGES_REQUESTED", &head)], false),
+        (vec![review("OWNER", "DISMISSED", &head)], false),
+        (vec![review("OWNER", "APPROVED", "an older commit")], false),
+        (vec![review("NONE", "APPROVED", &head)], false),
+    ] {
+        let file = project.path().join(".git/reviews.json");
+        fs::write(&file, serde_json::to_string(&reviews).unwrap()).unwrap();
+        let out = project.command("kind = \"refactor\"").arg(&file).output().unwrap();
+        assert_eq!(out.status.success(), passes, "{reviews:?}: {}", String::from_utf8_lossy(&out.stderr));
+    }
+}
+
+#[test]
+fn an_approval_cannot_save_a_change_that_fails() {
+    let project = Project::new(CONFIG);
+    project.commit(&[("add.sh", "exit 1\n")]);
+    let file = project.path().join(".git/reviews.json");
+    let head = Command::new("git").arg("-C").arg(project.path()).args(["rev-parse", "pr"]).output().unwrap();
+    let commit = String::from_utf8(head.stdout).unwrap();
+    let review = serde_json::json!([{ "author_association": "OWNER", "state": "APPROVED", "commit_id": commit.trim() }]);
+    fs::write(&file, review.to_string()).unwrap();
+    assert!(!project.command("kind = \"refactor\"").arg(&file).output().unwrap().status.success());
+}
+
+#[test]
+fn refuses_an_argument_it_does_not_know() {
+    let project = Project::new(CONFIG);
+    let reviews = project.path().join(".git/reviews.json");
+    fs::write(&reviews, "[]").unwrap();
+    let out = project.command("kind = \"refactor\"").arg(&reviews).arg("extra").output().unwrap();
+    assert!(!out.status.success() && out.stdout.is_empty());
 }
