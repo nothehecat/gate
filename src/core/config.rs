@@ -19,6 +19,17 @@ pub struct Config {
     pub look_files: BTreeSet<String>,
     pub budget_seconds: Budget,
     pub breaker: Option<Breaker>,
+    pub compare: Option<Compare>,
+}
+
+/// Lets a refactor prove itself: `run` must print the same bytes on the old and the new code.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Compare {
+    /// Runs the code on fixed inputs and prints every result.
+    pub run: String,
+    /// The files whose behaviour `run` shows. A refactor that touches any other file needs the owner.
+    pub covers: BTreeSet<String>,
 }
 
 #[derive(Debug, Deserialize)]

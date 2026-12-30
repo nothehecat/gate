@@ -12,6 +12,8 @@ pub struct Facts {
     pub check_budget: u64,
     pub gate_budget: u64,
     pub cause_problem: Option<String>,
+    /// Only for a refactor.
+    pub refactor: Option<Refactor>,
     pub loosened: Vec<String>,
     pub looks: Vec<String>,
 }
@@ -20,6 +22,34 @@ pub struct Facts {
 pub struct Proof {
     pub old: Vec<bool>,
     pub new: Vec<bool>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "comparison", rename_all = "snake_case")]
+pub enum Refactor {
+    /// There is no `compare`, or it fails or prints nothing on the old code.
+    NotCompared,
+    /// `compare` does not cover these changed files.
+    Uncovered { files: Vec<String> },
+    Flaky,
+    Different,
+    Same,
+}
+
+impl Refactor {
+    /// Reads the outputs of repeated runs. `None` is a run that failed.
+    pub fn compare(old: &[Option<Vec<u8>>], new: &[Option<Vec<u8>>]) -> Self {
+        let steady = |runs: &[Option<Vec<u8>>]| runs.windows(2).all(|pair| pair.first() == pair.last());
+        if !steady(old) || !steady(new) {
+            return Self::Flaky;
+        }
+        match (old.first(), new.first()) {
+            (Some(Some(old)), Some(new)) if !old.is_empty() => {
+                if new.as_ref() == Some(old) { Self::Same } else { Self::Different }
+            }
+            _ => Self::NotCompared,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -43,7 +73,11 @@ pub fn decide(facts: &Facts) -> Decision {
     }
     let looks = facts.looks.iter().map(|file| format!("{file} changes how the product looks or reads"));
     let loosened = facts.loosened.iter().map(|file| format!("{file} may loosen a rule"));
-    let refactor = facts.proofs.is_empty().then(|| "a refactor has no new check, so nothing proves that it keeps the behaviour".to_owned());
+    let refactor = match &facts.refactor {
+        Some(Refactor::NotCompared) => Some("the refactor has no comparison, so nothing proves that it keeps the behaviour".to_owned()),
+        Some(Refactor::Uncovered { files }) => Some(format!("the refactor touches files that `compare` does not cover: {}", files.join(", "))),
+        Some(Refactor::Flaky | Refactor::Different | Refactor::Same) | None => None,
+    };
     let reasons: Vec<_> = refactor.into_iter().chain(loosened).chain(looks).collect();
     if reasons.is_empty() { Decision::Merge } else { Decision::Owner { reasons } }
 }
@@ -52,6 +86,11 @@ fn refusals(facts: &Facts) -> Vec<String> {
     let mut reasons: Vec<_> = facts.proofs.iter().filter_map(|(name, proof)| unproven(name, proof)).collect();
     reasons.extend(facts.missing_checks.iter().map(|name| format!("`{name}` is not in a check file")));
     reasons.extend(facts.cause_problem.clone());
+    match facts.refactor {
+        Some(Refactor::Flaky) => reasons.push("`compare` changes its answer between runs".to_owned()),
+        Some(Refactor::Different) => reasons.push("the refactor does not keep the behaviour: `compare` prints something else".to_owned()),
+        Some(Refactor::NotCompared | Refactor::Uncovered { .. } | Refactor::Same) | None => {}
+    }
     if !facts.check.passed {
         reasons.push("`check` fails on the new code".to_owned());
     }
@@ -96,6 +135,7 @@ mod tests {
             check_budget: 60,
             gate_budget: 300,
             cause_problem: None,
+            refactor: None,
             loosened: vec![],
             looks: vec![],
         }
