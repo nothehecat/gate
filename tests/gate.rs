@@ -229,3 +229,42 @@ fn asks_the_owner_about_new_behaviour_that_is_called_a_refactor() {
     let project = Project::new(CONFIG);
     assert_judged(project.commit(&[FIXED]), "kind = \"refactor\"", "owner", "nothing proves that it keeps the behaviour");
 }
+
+const REFACTOR: &str = "kind = \"refactor\"";
+
+fn comparing(run: &str) -> Project {
+    Project::new(&format!("{CONFIG}[compare]\nrun = \"{run}\"\ncovers = [\"add.sh\"]\n"))
+}
+
+#[test]
+fn merges_a_refactor_that_gives_the_same_results() {
+    let project = comparing("sh add.sh 2 3; sh add.sh 0 0");
+    assert_judged(project.commit(&[("add.sh", "expr $1 - $2 || true\n")]), REFACTOR, "merge", "");
+}
+
+#[test]
+fn refuses_a_refactor_that_changes_a_result() {
+    let project = comparing("sh add.sh 0 0; sh add.sh 2 3");
+    assert_judged(project.commit(&[FIXED]), REFACTOR, "refuse", "does not keep the behaviour");
+    let wider = comparing("sh add.sh 2 3");
+    assert_judged(wider.commit(&[FIXED, ("other.sh", "echo 1\n")]), REFACTOR, "refuse", "does not keep the behaviour");
+    let crashes = comparing("sh add.sh 2 3");
+    assert_judged(crashes.commit(&[("add.sh", "echo $(($1 - $2)); [ $1 = 1 ]\n")]), REFACTOR, "refuse", "does not keep the behaviour");
+}
+
+#[test]
+fn refuses_a_comparison_that_changes_its_answer() {
+    let project = comparing("sh add.sh 2 3; date +%N; echo $$");
+    assert_judged(project.commit(&[("add.sh", "expr $1 - $2 || true\n")]), REFACTOR, "refuse", "changes its answer");
+}
+
+#[test]
+fn asks_the_owner_when_the_comparison_cannot_see_the_whole_refactor() {
+    let project = comparing("sh add.sh 2 3");
+    project.commit(&[("add.sh", "expr $1 - $2 || true\n"), ("other.sh", "echo 1\n")]);
+    assert_judged(&project, REFACTOR, "owner", "other.sh");
+    for useless in ["true", "sh add.sh 2 3; false"] {
+        let project = comparing(useless);
+        assert_judged(project.commit(&[("add.sh", "expr $1 - $2 || true\n")]), REFACTOR, "owner", "nothing proves");
+    }
+}

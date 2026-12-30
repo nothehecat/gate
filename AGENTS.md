@@ -12,8 +12,8 @@ It prints the evidence record as JSON on stdout. `refuse` exits 1; `merge` and `
 
 | Decision | When |
 |---|---|
-| `refuse` | A named check is not in `check_files`; a new check does not fail 3 times on the old code and pass 3 times on the new code; `check` or `e2e` fails or is too slow; the work record is wrong; the cause names a line or commit that does not exist |
-| `owner` | The proof holds, but the change is a refactor, a look or wording file changed, a check file lost lines, or a rule file changed |
+| `refuse` | A named check is not in `check_files`; a new check does not fail 3 times on the old code and pass 3 times on the new code; `check` or `e2e` fails or is too slow; the work record is wrong; a refactor changes a result; the cause names a line or commit that does not exist |
+| `owner` | The proof holds, but nothing compares the old and new results of a refactor, a look or wording file changed, a check file lost lines, or a rule file changed |
 | `merge` | The proof holds and nothing needs a person |
 
 ## `factory.toml`
@@ -35,6 +35,25 @@ gate  = 300
 ```
 
 `one_check` must fail when no check has that name. `node --test` and `cargo test` both pass in that case, so read their output. The gate tries a made-up name first and stops with an error if it passes.
+
+## Refactors
+
+A refactor has no new check. It can prove itself if `factory.toml` has this:
+
+```toml
+[compare]
+run    = "cargo run --quiet --example every_result"
+covers = ["src/parser"]
+```
+
+`run` puts fixed inputs through the code and prints every result. The gate runs it 3 times on the old code and 3 times on the new code.
+
+| Output | Decision |
+|---|---|
+| The same bytes every time | `merge` |
+| Different, or the new code fails | `refuse` |
+| Changes between runs of the same code | `refuse` |
+| Empty or failed on the old code, no `[compare]`, or a changed file outside `covers` | `owner` |
 
 ## The breaker
 
@@ -79,7 +98,7 @@ prevented_by      = "every row is exported"
 
 ## Limits
 
-- shortcut: every refactor needs the owner, because no check can show that behaviour stayed the same; let the breaker's result replace that once GitHub can trust it.
+- shortcut: `compare` only sees the inputs it tries; add inputs when a refactor breaks something it did not see.
 - shortcut: a new check that fails on the old code only because it cannot compile there counts as a proof; tell the two apart when it first misleads.
 - shortcut: the PR's own code runs as the same user as the gate, so it could tamper with the evidence; separate the two before auto-merge.
 - shortcut: the breaker runs on Jack's Mac, before a PR, because `agy` uses Jack's login; GitHub does not know whether it ran. Close this before auto-merge.

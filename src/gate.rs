@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use crate::clock;
 use crate::core::config::{self, Config};
-use crate::core::decide::{Decision, Facts, Proof, decide};
+use crate::core::decide::{Decision, Facts, Proof, Refactor, decide};
 use crate::core::record::{self, Cause, Record, Work};
 use crate::io::git::Repo;
 use crate::io::shell;
@@ -54,6 +54,7 @@ fn gather(repo: &Repo, config: &Config, record: &Record, (old, new): (&str, &str
     let check = shell::run(after.path(), &config.check, None, deadline)?;
     let e2e = config.e2e.as_deref().map(|e2e| shell::run(after.path(), e2e, None, deadline)).transpose()?;
 
+    let mut refactor = None;
     let mut proofs = BTreeMap::new();
     let mut missing_checks = vec![];
     if let Some(checks) = record.work.checks() {
@@ -74,6 +75,8 @@ fn gather(repo: &Repo, config: &Config, record: &Record, (old, new): (&str, &str
             };
             proofs.insert(name.clone(), Proof { old: runs(&before)?, new: runs(&after)? });
         }
+    } else {
+        refactor = Some(compare(repo, config, (old, new), &after, &tmp.path().join("old"), deadline)?);
     }
 
     let rule_files: Vec<_> = RULE_FILES.into_iter().chain(paths(&config.rule_files)).collect();
@@ -92,9 +95,24 @@ fn gather(repo: &Repo, config: &Config, record: &Record, (old, new): (&str, &str
         check_budget: config.budget_seconds.check,
         gate_budget: config.budget_seconds.gate,
         cause_problem: cause_problem(repo, &record.work, old),
+        refactor,
         loosened,
         looks: repo.changed(old, new, "ACDMT", &paths(&config.look_files))?,
     })
+}
+
+fn compare(repo: &Repo, config: &Config, (old, new): (&str, &str), after: &Repo, dir: &Path, deadline: Instant) -> Result<Refactor> {
+    let Some(compare) = &config.compare else {
+        return Ok(Refactor::NotCompared);
+    };
+    let before = repo.copy_at(old, dir)?;
+    set_up(&before, config, deadline)?;
+    let outputs = |copy: &Repo| -> Result<Vec<_>> { (0..RUNS).map(|_| shell::output(copy.path(), &compare.run, deadline)).collect() };
+    let result = Refactor::compare(&outputs(&before)?, &outputs(after)?);
+    let covered = repo.changed(old, new, "ACDMT", &paths(&compare.covers))?;
+    let mut files = repo.changed(old, new, "ACDMT", &["."])?;
+    files.retain(|file| !covered.contains(file));
+    Ok(if matches!(result, Refactor::Same) && !files.is_empty() { Refactor::Uncovered { files } } else { result })
 }
 
 pub(crate) fn set_up(copy: &Repo, config: &Config, deadline: Instant) -> Result<()> {
