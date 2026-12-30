@@ -13,6 +13,7 @@ use crate::io::git::Repo;
 use crate::io::shell;
 
 const RUNS: usize = 3;
+const NO_SUCH_CHECK: &str = "no_check_has_this_name";
 const RULE_FILES: [&str; 2] = ["factory.toml", ".github"];
 
 /// The evidence record. Only the gate writes it.
@@ -54,11 +55,20 @@ fn gather(repo: &Repo, config: &Config, record: &Record, (old, new): (&str, &str
     let e2e = config.e2e.as_deref().map(|e2e| shell::run(after.path(), e2e, None, deadline)).transpose()?;
 
     let mut proofs = BTreeMap::new();
+    let mut missing_checks = vec![];
     if let Some(checks) = record.work.checks() {
+        ensure!(
+            !shell::run(after.path(), &config.one_check, Some(NO_SUCH_CHECK), deadline)?.passed,
+            "`one_check` passes for a check that does not exist, so it cannot prove anything"
+        );
         let before = repo.copy_at(old, &tmp.path().join("old"))?;
         set_up(&before, config, deadline)?;
         before.take_files(new, &repo.changed(old, new, "AM", &paths(&config.check_files))?)?;
         for name in checks {
+            if !repo.mentions(new, name, &paths(&config.check_files)) {
+                missing_checks.push(name.clone());
+                continue;
+            }
             let runs = |copy: &Repo| -> Result<Vec<bool>> {
                 (0..RUNS).map(|_| Ok(shell::run(copy.path(), &config.one_check, Some(name), deadline)?.passed)).collect()
             };
@@ -75,6 +85,7 @@ fn gather(repo: &Repo, config: &Config, record: &Record, (old, new): (&str, &str
     }
     Ok(Facts {
         proofs,
+        missing_checks,
         check,
         e2e,
         seconds: clock::now().duration_since(started).as_secs(),

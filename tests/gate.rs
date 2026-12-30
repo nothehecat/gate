@@ -1,6 +1,6 @@
 use std::fs;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Output};
 
 use serde_json::Value;
 use tempfile::TempDir;
@@ -15,7 +15,7 @@ look_files = ["popup.html"]
 check = 5
 gate = 20
 "#;
-const ADDS: (&str, &str) = ("checks/adds.sh", "test \"$(sh add.sh 2 3)\" = 5\n");
+const ADDS: (&str, &str) = ("checks/adds.sh", "# adds\ntest \"$(sh add.sh 2 3)\" = 5\n");
 const FIXED: (&str, &str) = ("add.sh", "echo $(($1 + $2))\n");
 
 struct Project(TempDir);
@@ -54,10 +54,14 @@ impl Project {
         self
     }
 
-    fn judge(&self, record: &str) -> (bool, Value) {
+    fn output(&self, record: &str) -> Output {
         let body = self.path().join(".git/body.md");
         fs::write(&body, format!("Text\n```toml\nissue = \"ACC-1\"\nsource = \"user\"\n{record}\n```\n")).unwrap();
-        let out = Command::new(env!("CARGO_BIN_EXE_gate")).arg(self.path()).args(["main", "pr"]).arg(&body).output().unwrap();
+        Command::new(env!("CARGO_BIN_EXE_gate")).arg(self.path()).args(["main", "pr"]).arg(&body).output().unwrap()
+    }
+
+    fn judge(&self, record: &str) -> (bool, Value) {
+        let out = self.output(record);
         let evidence = serde_json::from_slice(&out.stdout).unwrap_or_else(|_| panic!("{}", String::from_utf8_lossy(&out.stderr)));
         (out.status.success(), evidence)
     }
@@ -85,7 +89,7 @@ fn merges_a_proven_fix() {
 #[test]
 fn refuses_a_check_that_already_passes_on_the_old_code() {
     let project = Project::new(CONFIG);
-    project.commit(&[("checks/weak.sh", "sh add.sh 2 3\n"), FIXED]);
+    project.commit(&[("checks/weak.sh", "# weak\nsh add.sh 2 3\n"), FIXED]);
     assert_judged(&project, &fix("weak"), "refuse", "does not fail on the old code");
 }
 
@@ -98,9 +102,24 @@ fn refuses_a_fix_that_does_not_work() {
 #[test]
 fn refuses_a_check_that_changes_its_answer() {
     let project = Project::new(CONFIG);
-    let flaky = "test \"$(sh add.sh 2 3)\" = 5 || exit 1\ntest ! -e ran || { rm ran; exit 1; }\ntouch ran\n";
+    let flaky = "# flaky\ntest \"$(sh add.sh 2 3)\" = 5 || exit 1\ntest ! -e ran || { rm ran; exit 1; }\ntouch ran\n";
     project.commit(&[("checks/flaky.sh", flaky), FIXED]);
     assert_judged(&project, &fix("flaky"), "refuse", "changes its answer");
+}
+
+#[test]
+fn refuses_a_check_outside_the_check_files() {
+    let project = Project::new(&CONFIG.replace("sh checks/$CHECK.sh", "sh $CHECK.sh"));
+    project.commit(&[("adds.sh", ADDS.1), FIXED]);
+    assert_judged(&project, &fix("adds"), "refuse", "not in a check file");
+}
+
+#[test]
+fn stops_when_one_check_passes_without_a_check() {
+    let project = Project::new(&CONFIG.replace("sh checks/$CHECK.sh", "test ! -e checks/$CHECK.sh || sh checks/$CHECK.sh"));
+    let out = project.commit(&[ADDS, FIXED]).output(&fix("adds"));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success() && stderr.contains("passes for a check that does not exist"), "{stderr}");
 }
 
 #[test]
@@ -115,6 +134,13 @@ fn refuses_a_made_up_cause() {
 fn refuses_a_refactor_that_breaks_an_old_check() {
     let project = Project::new(CONFIG);
     assert_judged(project.commit(&[("add.sh", "exit 1\n")]), "kind = \"refactor\"", "refuse", "`check` fails");
+}
+
+#[test]
+fn builds_each_copy_in_its_own_folder() {
+    let project = Project::new(CONFIG);
+    project.commit(&[("checks/own.sh", "mkdir -p target && test \"$CARGO_TARGET_DIR\" -ef target && test \"$CARGO_BUILD_BUILD_DIR\" -ef target\n")]);
+    assert_judged(&project, "kind = \"refactor\"", "merge", "");
 }
 
 #[test]
