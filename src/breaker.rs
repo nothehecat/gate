@@ -50,7 +50,9 @@ pub fn attack(repo: &Path, base: &str, head: &str) -> Result<Attack> {
     let target = clean.path().join(&breaker.file);
     fs::create_dir_all(target.parent().context("the breaker file has no folder")?)?;
     fs::write(target, &test)?;
-    if !shell::run(clean.path(), &breaker.builds, None, deadline)?.passed {
+    let builds = shell::run(clean.path(), &breaker.builds, None, deadline)?.passed;
+    ensure!(clock::now() < deadline, "`builds` ran out of time");
+    if !builds {
         return Ok(Attack::Unproven { test, reason: "it does not compile" });
     }
     for _ in 0..RUNS {

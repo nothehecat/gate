@@ -21,13 +21,13 @@ fn git(dir: &Path, args: &[&str]) {
 }
 
 /// Attacks a change that adds `add.sh`, with `agent` as a stand-in for the `agy` program.
-fn attack(agent: &str) -> Output {
+fn attack(config: &str, agent: &str) -> Output {
     let tmp = tempfile::tempdir().unwrap();
     let (repo, bin) = (tmp.path().join("repo"), tmp.path().join("bin"));
     fs::create_dir_all(repo.join("checks")).unwrap();
     fs::create_dir(&bin).unwrap();
     git(&repo, &["init", "-q", "-b", "main"]);
-    fs::write(repo.join("factory.toml"), CONFIG).unwrap();
+    fs::write(repo.join("factory.toml"), config).unwrap();
     git(&repo, &["add", "-A"]);
     git(&repo, &["commit", "-qm", "base"]);
     git(&repo, &["checkout", "-qb", "pr"]);
@@ -42,7 +42,7 @@ fn attack(agent: &str) -> Output {
 }
 
 fn assert_attack(agent: &str, result: &str, passed: bool) {
-    let out = attack(agent);
+    let out = attack(CONFIG, agent);
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains(result), "{stdout}{}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(out.status.success(), passed);
@@ -72,6 +72,13 @@ fn shows_the_agent_the_change() {
 
 #[test]
 fn an_agent_that_fails_is_an_error_not_a_pass() {
-    let out = attack("exit 1");
+    let out = attack(CONFIG, "exit 1");
     assert!(!out.status.success() && out.stdout.is_empty());
+}
+
+#[test]
+fn a_build_that_runs_out_of_time_is_an_error_not_a_pass() {
+    let slow = CONFIG.replace("gate = 20", "gate = 1").replace("sh -n checks/breaks.sh", "sleep 60");
+    let out = attack(&slow, "echo 'exit 1' > checks/breaks.sh");
+    assert!(!out.status.success() && out.stdout.is_empty(), "{}", String::from_utf8_lossy(&out.stdout));
 }

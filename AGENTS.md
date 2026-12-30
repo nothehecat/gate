@@ -36,6 +36,28 @@ gate  = 300
 
 `one_check` must fail when no check has that name. `node --test` and `cargo test` both pass in that case, so read their output. The gate tries a made-up name first and stops with an error if it passes.
 
+## The breaker
+
+A second program. It gives the change to an agent from another vendor (Gemini, through Antigravity's `agy`), which may only write one test. The agent's opinion counts for nothing: the breaker runs that test on a clean copy of the change.
+
+```sh
+breaker <repo> <base> <head>
+```
+
+| Result | Exit | Means |
+|---|---|---|
+| `broken` | 1 | The test compiles and fails 3 times. Fix the bug and keep the test under a real name, or show the owner why the test is wrong |
+| `unproven` | 0 | The test does not compile, or passes at least once |
+| `nothing_found` | 0 | The agent wrote no test |
+
+If the agent fails or runs out of quota, it exits 1 with no result, never a pass. It needs this in `factory.toml`:
+
+```toml
+[breaker]
+file   = "tests/breaker.rs"
+builds = "cargo test --locked --no-run"
+```
+
 ## Work record
 
 One `toml` block in the PR description. A `feature` has no `cause`; a `refactor` has no `checks` either.
@@ -60,6 +82,9 @@ prevented_by      = "every row is exported"
 - shortcut: a PR can call new behaviour a `refactor` and skip the proof; the breaker (RFC step 5) must cover this before auto-merge.
 - shortcut: a new check that fails on the old code only because it cannot compile there counts as a proof; tell the two apart when it first misleads.
 - shortcut: the PR's own code runs as the same user as the gate, so it could tamper with the evidence; separate the two before auto-merge.
+- shortcut: the breaker runs on Jack's Mac, before a PR, because `agy` uses Jack's login; GitHub does not know whether it ran. Close this before auto-merge.
+- shortcut: `agy` can read other files on the Mac, and the change it reads could contain instructions; run it as its own macOS user before a stranger's PR goes through it.
+- Remove the breaker if it finds nothing in 30 PRs.
 - Checks must live in their own files. A Rust test inside the file it tests cannot be tried on the old code.
 
 ## Checks
