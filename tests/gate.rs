@@ -246,6 +246,8 @@ fn merges_a_refactor_that_gives_the_same_results() {
 fn refuses_a_refactor_that_changes_a_result() {
     let project = comparing("sh add.sh 0 0; sh add.sh 2 3");
     assert_judged(project.commit(&[FIXED]), REFACTOR, "refuse", "does not keep the behaviour");
+    let wider = comparing("sh add.sh 2 3");
+    assert_judged(wider.commit(&[FIXED, ("other.sh", "echo 1\n")]), REFACTOR, "refuse", "does not keep the behaviour");
     let crashes = comparing("sh add.sh 2 3");
     assert_judged(crashes.commit(&[("add.sh", "echo $(($1 - $2)); [ $1 = 1 ]\n")]), REFACTOR, "refuse", "does not keep the behaviour");
 }

@@ -105,16 +105,14 @@ fn compare(repo: &Repo, config: &Config, (old, new): (&str, &str), after: &Repo,
     let Some(compare) = &config.compare else {
         return Ok(Refactor::NotCompared);
     };
-    let covered = repo.changed(old, new, "ACDMT", &paths(&compare.covers))?;
-    let mut files = repo.changed(old, new, "ACDMT", &["."])?;
-    files.retain(|file| !covered.contains(file));
-    if !files.is_empty() {
-        return Ok(Refactor::Uncovered { files });
-    }
     let before = repo.copy_at(old, dir)?;
     set_up(&before, config, deadline)?;
     let outputs = |copy: &Repo| -> Result<Vec<_>> { (0..RUNS).map(|_| shell::output(copy.path(), &compare.run, deadline)).collect() };
-    Ok(Refactor::compare(&outputs(&before)?, &outputs(after)?))
+    let result = Refactor::compare(&outputs(&before)?, &outputs(after)?);
+    let covered = repo.changed(old, new, "ACDMT", &paths(&compare.covers))?;
+    let mut files = repo.changed(old, new, "ACDMT", &["."])?;
+    files.retain(|file| !covered.contains(file));
+    Ok(if matches!(result, Refactor::Same) && !files.is_empty() { Refactor::Uncovered { files } } else { result })
 }
 
 pub(crate) fn set_up(copy: &Repo, config: &Config, deadline: Instant) -> Result<()> {
