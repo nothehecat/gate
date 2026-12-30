@@ -1,0 +1,145 @@
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+use serde_json::Value;
+use tempfile::TempDir;
+
+const CONFIG: &str = r#"
+check = "for t in checks/*.sh; do sh $t || exit 1; done"
+one_check = "sh checks/$CHECK.sh"
+check_files = ["checks"]
+rule_files = ["lint.toml"]
+look_files = ["popup.html"]
+[budget_seconds]
+check = 5
+gate = 20
+"#;
+const ADDS: (&str, &str) = ("checks/adds.sh", "test \"$(sh add.sh 2 3)\" = 5\n");
+const FIXED: (&str, &str) = ("add.sh", "echo $(($1 + $2))\n");
+
+struct Project(TempDir);
+
+impl Project {
+    fn new(config: &str) -> Self {
+        let project = Self(tempfile::tempdir().unwrap());
+        project.git(&["init", "-q", "-b", "main"]);
+        project.commit(&[
+            ("factory.toml", config),
+            ("add.sh", "echo $(($1 - $2))\n"),
+            ("popup.html", "<p>Add</p>\n"),
+            ("checks/runs.sh", "sh add.sh 1 1\n"),
+        ]);
+        project.git(&["checkout", "-q", "-b", "pr"]);
+        project
+    }
+
+    fn path(&self) -> &Path {
+        self.0.path()
+    }
+
+    fn git(&self, args: &[&str]) {
+        let ids = ["-c", "user.name=t", "-c", "user.email=t@example.org", "-c", "commit.gpgsign=false"];
+        assert!(Command::new("git").arg("-C").arg(self.path()).args(ids).args(args).status().unwrap().success());
+    }
+
+    fn commit(&self, files: &[(&str, &str)]) -> &Self {
+        for (name, text) in files {
+            let file = self.path().join(name);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, text).unwrap();
+        }
+        self.git(&["add", "-A"]);
+        self.git(&["commit", "-q", "--allow-empty", "-m", "change"]);
+        self
+    }
+
+    fn judge(&self, record: &str) -> (bool, Value) {
+        let body = self.path().join(".git/body.md");
+        fs::write(&body, format!("Text\n```toml\nissue = \"ACC-1\"\nsource = \"user\"\n{record}\n```\n")).unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_gate")).arg(self.path()).args(["main", "pr"]).arg(&body).output().unwrap();
+        let evidence = serde_json::from_slice(&out.stdout).unwrap_or_else(|_| panic!("{}", String::from_utf8_lossy(&out.stderr)));
+        (out.status.success(), evidence)
+    }
+}
+
+fn fix(check: &str) -> String {
+    format!(
+        "kind = \"fix\"\nchecks = [\"{check}\"]\n[cause]\nfirst_wrong_state = \"add.sh:1\"\nintroduced_by = \"main\"\nwhy_missed = \"no_check\"\nprevented_by = \"{check}\""
+    )
+}
+
+fn assert_judged(project: &Project, record: &str, decision: &str, reason: &str) {
+    let (passed, evidence) = project.judge(record);
+    assert_eq!(evidence["decision"], decision, "{evidence:#}");
+    assert_eq!(passed, decision != "refuse");
+    assert!(evidence["reasons"].to_string().contains(reason), "{evidence:#}");
+}
+
+#[test]
+fn merges_a_proven_fix() {
+    let project = Project::new(CONFIG);
+    assert_judged(project.commit(&[ADDS, FIXED]), &fix("adds"), "merge", "");
+}
+
+#[test]
+fn refuses_a_check_that_already_passes_on_the_old_code() {
+    let project = Project::new(CONFIG);
+    project.commit(&[("checks/weak.sh", "sh add.sh 2 3\n"), FIXED]);
+    assert_judged(&project, &fix("weak"), "refuse", "does not fail on the old code");
+}
+
+#[test]
+fn refuses_a_fix_that_does_not_work() {
+    let project = Project::new(CONFIG);
+    assert_judged(project.commit(&[ADDS]), &fix("adds"), "refuse", "does not pass on the new code");
+}
+
+#[test]
+fn refuses_a_check_that_changes_its_answer() {
+    let project = Project::new(CONFIG);
+    let flaky = "test \"$(sh add.sh 2 3)\" = 5 || exit 1\ntest ! -e ran || { rm ran; exit 1; }\ntouch ran\n";
+    project.commit(&[("checks/flaky.sh", flaky), FIXED]);
+    assert_judged(&project, &fix("flaky"), "refuse", "changes its answer");
+}
+
+#[test]
+fn refuses_a_made_up_cause() {
+    let project = Project::new(CONFIG);
+    project.commit(&[ADDS, FIXED]);
+    assert_judged(&project, &fix("adds").replace("add.sh:1", "add.sh:99"), "refuse", "first_wrong_state");
+    assert_judged(&project, &fix("adds").replace("\"main\"", "\"pr\""), "refuse", "introduced_by");
+}
+
+#[test]
+fn refuses_a_refactor_that_breaks_an_old_check() {
+    let project = Project::new(CONFIG);
+    assert_judged(project.commit(&[("add.sh", "exit 1\n")]), "kind = \"refactor\"", "refuse", "`check` fails");
+}
+
+#[test]
+fn stops_a_check_that_hangs() {
+    let project = Project::new(&CONFIG.replace("gate = 20", "gate = 1"));
+    assert_judged(project.commit(&[("add.sh", "sleep 60\n")]), "kind = \"refactor\"", "refuse", "`check` fails");
+}
+
+#[test]
+fn asks_the_owner_about_a_new_look_a_lost_check_and_a_changed_rule() {
+    for (file, text, reason) in [
+        ("popup.html", "<p>Sum</p>\n", "looks or reads"),
+        ("checks/runs.sh", "true\n", "may loosen a rule"),
+        (".github/workflows/ci.yml", "on: push\n", "may loosen a rule"),
+        ("lint.toml", "strict = false\n", "may loosen a rule"),
+    ] {
+        let project = Project::new(CONFIG);
+        assert_judged(project.commit(&[(file, text)]), "kind = \"refactor\"", "owner", reason);
+    }
+}
+
+#[test]
+fn uses_the_rules_on_main_not_the_ones_in_the_pr() {
+    let project = Project::new(CONFIG);
+    let easy = CONFIG.replace("one_check = \"sh checks/$CHECK.sh\"", "one_check = \"false\"");
+    project.commit(&[ADDS, ("factory.toml", &easy)]);
+    assert_judged(&project, &fix("adds"), "refuse", "does not pass on the new code");
+}

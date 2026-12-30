@@ -1,0 +1,45 @@
+name: Gate
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CARGO_TARGET_DIR: /tmp/gate-target
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: change
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: nothehecat/gate
+          path: gate
+          persist-credentials: false
+      - run: cargo build --release --locked
+        working-directory: gate
+      - if: hashFiles('change/pnpm-lock.yaml') != ''
+        uses: pnpm/action-setup@v4
+        with:
+          package_json_file: change/package.json
+      - if: hashFiles('change/.nvmrc') != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: change/.nvmrc
+      - name: Judge
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          printf '%s' "$BODY" > /tmp/body.md
+          set -o pipefail
+          /tmp/gate-target/release/gate change "$BASE" "$HEAD" /tmp/body.md | tee /tmp/evidence.json

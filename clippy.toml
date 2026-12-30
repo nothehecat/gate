@@ -1,0 +1,19 @@
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+allow-print-in-tests = true
+excessive-nesting-threshold = 4
+
+disallowed-methods = [
+  { path = "std::process::exit", reason = "return an error from main instead" },
+  { path = "tokio::sync::mpsc::unbounded_channel", reason = "use mpsc::channel(n): an unbounded queue hides backpressure" },
+  { path = "std::time::SystemTime::now", reason = "pass a clock in: only the one clock module at the edge reads time" },
+  { path = "std::time::Instant::now", reason = "pass a clock in: only the one clock module at the edge reads time" },
+  { path = "chrono::Utc::now", reason = "pass a clock in: only the one clock module at the edge reads time", allow-invalid = true },
+  { path = "chrono::Local::now", reason = "pass a clock in: only the one clock module at the edge reads time", allow-invalid = true },
+  { path = "rand::rng", reason = "pass in a seeded StdRng so the run can be replayed", allow-invalid = true },
+  { path = "rand::thread_rng", reason = "pass in a seeded StdRng so the run can be replayed", allow-invalid = true },
+  { path = "rand::random", reason = "pass in a seeded StdRng so the run can be replayed", allow-invalid = true },
+]
+
