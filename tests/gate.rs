@@ -127,6 +127,7 @@ fn refuses_a_made_up_cause() {
     let project = Project::new(CONFIG);
     project.commit(&[ADDS, FIXED]);
     assert_judged(&project, &fix("adds").replace("add.sh:1", "add.sh:99"), "refuse", "first_wrong_state");
+    assert_judged(&project, &fix("adds").replace("add.sh:1", "checks:1"), "refuse", "first_wrong_state");
     assert_judged(&project, &fix("adds").replace("\"main\"", "\"pr\""), "refuse", "introduced_by");
 }
 

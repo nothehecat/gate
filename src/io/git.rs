@@ -27,7 +27,7 @@ impl Repo {
     }
 
     pub fn file(&self, commit: &str, path: &str) -> Result<String> {
-        self.git(&["show", &format!("{commit}:{path}")])
+        self.git(&["cat-file", "blob", &format!("{commit}:{path}")])
     }
 
     /// Changed files that match `paths`, keeping only the kinds of change in `filter`.
