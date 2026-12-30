@@ -139,7 +139,7 @@ fn refuses_a_refactor_that_breaks_an_old_check() {
 #[test]
 fn builds_each_copy_in_its_own_folder() {
     let project = Project::new(CONFIG);
-    project.commit(&[("checks/own.sh", "mkdir -p target && test \"$CARGO_TARGET_DIR\" -ef target\n")]);
+    project.commit(&[("checks/own.sh", "mkdir -p target && test \"$CARGO_TARGET_DIR\" -ef target && test \"$CARGO_BUILD_BUILD_DIR\" -ef target\n")]);
     assert_judged(&project, "kind = \"refactor\"", "merge", "");
 }
 

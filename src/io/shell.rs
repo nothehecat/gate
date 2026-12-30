@@ -15,7 +15,7 @@ pub fn run(dir: &Path, command: &str, check: Option<&str>, deadline: Instant) ->
     let started = clock::now();
     let mut shell = Command::new("sh");
     shell.args(["-c", command]).current_dir(dir).stdin(Stdio::null()).stdout(std::io::stderr()).process_group(0);
-    shell.env("CARGO_TARGET_DIR", dir.join("target"));
+    shell.envs(["CARGO_TARGET_DIR", "CARGO_BUILD_BUILD_DIR"].map(|name| (name, dir.join("target"))));
     if let Some(name) = check {
         shell.env("CHECK", name);
     }
