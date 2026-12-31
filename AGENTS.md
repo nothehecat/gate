@@ -13,7 +13,7 @@ It prints the evidence record as JSON on stdout. `refuse` exits 1; `merge` and `
 | Decision | When |
 |---|---|
 | `refuse` | A named check is not in `check_files`; a new check does not fail 3 times on the old code and pass 3 times on the new code; `check` or `e2e` fails or is too slow; the work record is wrong; a refactor changes a result; the cause names a line or commit that does not exist |
-| `owner` | The proof holds, but nothing compares the old and new results of a refactor, a look or wording file changed, a check file lost lines, or a rule file changed |
+| `owner` | The proof holds, but nothing compares the old and new results of a refactor, a look or wording file changed, a check file lost lines, or a rule file (including any top-level file, `**/AGENTS.md`, `factory.toml`, or `.github`) changed |
 | `merge` | The proof holds and nothing needs a person |
 
 ## `factory.toml`

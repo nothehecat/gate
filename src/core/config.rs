@@ -12,7 +12,7 @@ pub struct Config {
     /// Runs the single check named by the `CHECK` environment variable.
     pub one_check: String,
     pub check_files: BTreeSet<String>,
-    /// Files that set the rules, such as a lint config. `factory.toml` and `.github` always count.
+    /// Files that set the rules, such as a lint config. `factory.toml`, `.github`, top-level files, and `AGENTS.md` always count.
     #[serde(default)]
     pub rule_files: BTreeSet<String>,
     #[serde(default)]

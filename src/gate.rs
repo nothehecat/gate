@@ -80,10 +80,15 @@ fn gather(repo: &Repo, config: &Config, record: &Record, (old, new): (&str, &str
     }
 
     let rule_files: Vec<_> = RULE_FILES.into_iter().chain(paths(&config.rule_files)).collect();
-    let mut loosened = repo.changed(old, new, "ACDMT", &rule_files)?;
+    let mut loosened: BTreeSet<String> = repo.changed(old, new, "ACDMT", &rule_files)?.into_iter().collect();
+    for file in repo.changed(old, new, "ACDMT", &["."])? {
+        if is_protected_boundary(&file) {
+            loosened.insert(file);
+        }
+    }
     for file in repo.changed(old, new, "ACDMT", &paths(&config.check_files))? {
         if repo.loses_lines(old, new, &file)? {
-            loosened.push(file);
+            loosened.insert(file);
         }
     }
     Ok(Facts {
@@ -96,9 +101,13 @@ fn gather(repo: &Repo, config: &Config, record: &Record, (old, new): (&str, &str
         gate_budget: config.budget_seconds.gate,
         cause_problem: cause_problem(repo, &record.work, old),
         refactor,
-        loosened,
+        loosened: loosened.into_iter().collect(),
         looks: repo.changed(old, new, "ACDMT", &paths(&config.look_files))?,
     })
+}
+
+fn is_protected_boundary(file: &str) -> bool {
+    !file.contains('/') || file.ends_with("/AGENTS.md")
 }
 
 fn compare(repo: &Repo, config: &Config, (old, new): (&str, &str), after: &Repo, dir: &Path, deadline: Instant) -> Result<Refactor> {
