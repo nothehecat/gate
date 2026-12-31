@@ -1,0 +1,13 @@
+name: Gate
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  gate:
+    uses: nothehecat/gate/.github/workflows/gate.yml@main
